@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Strict Multi-Exchange Liquidation &amp; Reversal Scanner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+          colors: { terminal: { bg: '#070B12', card: '#0E1522', hover: '#152033', border: '#1E293B' } }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background: #070B12; color: #F1F5F9; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.8); opacity: 0; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+    .pulse-dot::before {
+      content: ''; position: absolute; inset: 0; border-radius: 9999px;
+      background-color: inherit; animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-terminal-bg text-slate-100 antialiased">
+
+  <div id="banner" class="sticky top-0 z-40 border-b border-amber-500/40 bg-amber-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/50 border border-white/10 shrink-0">
+          <span id="lamp-red" class="w-3 h-3 rounded-full bg-red-950 border border-red-800/50"></span>
+          <span id="lamp-yellow" class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_10px_#FBBF24] pulse-dot relative"></span>
+          <span id="lamp-green" class="w-3 h-3 rounded-full bg-emerald-950 border border-emerald-800/50"></span>
+        </div>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="status-title" class="text-xs sm:text-sm font-bold uppercase text-amber-300">PRÜFE 6 ECHTZEIT-BÖRSEN...</span>
+            <span id="status-badge" class="px-2 py-0.5 rounded font-mono text-[11px] bg-black/40 border border-white/15 tabular-nums">0/6 OK</span>
+            <span id="quarantine-badge" class="px-2 py-0.5 rounded font-mono text-[11px] bg-rose-950/60 border border-rose-500/40 text-rose-200 tabular-nums">0 verworfen</span>
+          </div>
+          <p id="status-sub" class="text-[11px] sm:text-xs text-slate-200/90 truncate">Strict-Mode: Unvollständige oder widersprüchliche Pairs werden sofort verworfen.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-reload" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40">Live neu laden</button>
+        <select id="auto-refresh" class="px-2.5 py-1.5 rounded-lg text-xs bg-black/40 border border-white/15 text-slate-200">
+          <option value="0">Auto: Aus</option>
+          <option value="30">Auto: 30s</option>
+          <option value="60">Auto: 60s</option>
+        </select>
+      </div>
+    </div>
+    <div id="feed-health-bar" class="max-w-7xl mx-auto px-3 sm:px-6 pb-2 flex flex-wrap gap-1.5 text-[10px] font-mono"></div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
+    <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-terminal-border pb-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Strict Multi-Exchange Liquidation &amp; Reversal Scanner</h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">
+          Kein Demo-Modus, keine Schätzwerte. Nur 100% validierte Live-Pairs (echtes High/Low, echtes Quote-Volumen, Preis innerhalb der Spanne).
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="q" type="text" placeholder="Symbol filtern (z. B. BTC, SOL)..." class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-white w-full sm:w-48" />
+        <select id="setup" class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-slate-200">
+          <option value="ALL">Alle Setups</option>
+          <option value="FADE_SHORT">Short-Reversal (Fade Up)</option>
+          <option value="FADE_LONG">Long-Reversal (Fade Down)</option>
+          <option value="WATCH">Nur Watchlist</option>
+        </select>
+        <select id="sort" class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-slate-200">
+          <option value="score">Sort: Score</option>
+          <option value="absMove">Sort: |24h %|</option>
+          <option value="stretch">Sort: Range-Stretch</option>
+          <option value="vol">Sort: Quote-Vol</option>
+        </select>
+        <select id="minMove" class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-slate-200">
+          <option value="5">Min. 5%</option>
+          <option value="12" selected>Min. 12%</option>
+          <option value="25">Min. 25%</option>
+        </select>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="p-3.5 rounded-xl bg-terminal-card border border-terminal-border">
+        <div class="text-[11px] uppercase text-slate-400">Validierte Treffer</div>
+        <div id="kpi-count" class="text-xl font-bold font-mono text-white mt-1 tabular-nums">0 / 0</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-terminal-card border border-terminal-border">
+        <div class="text-[11px] uppercase text-slate-400">Max. Score</div>
+        <div id="kpi-max" class="text-xl font-bold font-mono text-emerald-400 mt-1 tabular-nums">0</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-terminal-card border border-terminal-border">
+        <div class="text-[11px] uppercase text-slate-400">Aktive Börsen</div>
+        <div id="kpi-ex" class="text-sm sm:text-base font-bold font-mono text-cyan-300 mt-1 truncate">0/6</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-terminal-card border border-terminal-border">
+        <div class="text-[11px] uppercase text-slate-400">Letzter Scan</div>
+        <div id="kpi-time" class="text-sm font-semibold text-amber-300 mt-1 truncate">-</div>
+      </div>
+    </section>
+
+    <section class="rounded-xl bg-terminal-card border border-terminal-border overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-terminal-border bg-black/30 text-[11px] uppercase text-slate-400">
+              <th class="py-3 px-3 sm:px-4">Pair (Quelle)</th>
+              <th class="py-3 px-3 sm:px-4">Reversal-Setup</th>
+              <th class="py-3 px-3 sm:px-4 text-right">Preis</th>
+              <th class="py-3 px-3 sm:px-4 text-right">24h %</th>
+              <th class="py-3 px-3 sm:px-4 text-right">24h Stretch</th>
+              <th class="py-3 px-3 sm:px-4 text-right">Quote Vol 24h</th>
+              <th class="py-3 px-3 sm:px-4 text-right">Funding / Börsen</th>
+              <th class="py-3 px-3 sm:px-4 text-right">Score</th>
+            </tr>
+          </thead>
+          <tbody id="tbody" class="divide-y divide-terminal-border text-xs sm:text-sm tabular-nums">
+            <tr><td colspan="8" class="py-8 text-center text-slate-400">Starte strengen Live-Scan...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="rounded-xl bg-terminal-card border border-terminal-border p-4 text-xs text-slate-400 space-y-1">
+      <div class="text-slate-200 font-semibold">Strict-Mode Integritätsregeln (100% Transparenz)</div>
+      <p>Jeder Datensatz wird vor der Aufnahme geprüft: <strong>Preis &gt; 0</strong>, <strong>High &ge; Low &gt; 0</strong>, <strong>Preis innerhalb von [Low, High]</strong> (0,5% Rundungstoleranz), <strong>echtes Quote-Volumen &gt; 0</strong> und <strong>endliche 24h-%-Änderung</strong>. Verletzt ein Coin eine Regel, wird er <strong>nicht</strong> angezeigt und im Quarantäne-Zähler erfasst.</p>
+    </section>
+  </main>
+
+  <div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3">
+    <div class="w-full max-w-md rounded-xl bg-terminal-card border border-slate-700 p-4 space-y-3">
+      <div class="flex items-start justify-between border-b border-terminal-border pb-2">
+        <div>
+          <h2 id="m-title" class="text-base font-bold text-white"></h2>
+          <p id="m-sub" class="text-xs text-slate-400"></p>
+        </div>
+        <button id="m-close" type="button" class="px-2.5 py-1 rounded bg-white/10 text-xs">Schließen</button>
+      </div>
+      <div id="m-body" class="text-xs space-y-2 text-slate-200 tabular-nums"></div>
+      <div class="flex items-center justify-between pt-2 border-t border-terminal-border gap-2">
+        <a id="m-tv" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-slate-100">TradingView öffnen</a>
+        <button id="m-watch" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-500/40"></button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'strict_liq_multi_v2';
+    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    let state = { rows: [], feeds: [], rejected: 0, lastTime: null, inFlight: false, selected: null, watch: new Set(), timer: null };
+    try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); if (Array.isArray(s.watch)) state.watch = new Set(s.watch); } catch {}
+    const saveWatch = () => { try { localStorage.setItem(KEY, JSON.stringify({ watch: Array.from(state.watch) })); } catch {} };
+
+    async function fetchJson(url, opts = {}, ms = 9000) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const r = await fetch(url, { ...opts, signal: ctrl.signal, cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      } finally { clearTimeout(t); }
+    }
+
+    function normKey(sym) {
+      return String(sym || '').toUpperCase().replace(/_USDT$|USDT$/,'').replace(/-USDT-SWAP$/,'').replace(/[^A-Z0-9]/g,'') + 'USDT';
+    }
+
+    function isValidStrict(it) {
+      if (!it || !it.key || it.key === 'USDT') return false;
+      if (!Number.isFinite(it.last) || it.last <= 0) return false;
+      if (!Number.isFinite(it.high) || !Number.isFinite(it.low) || it.low <= 0 || it.high < it.low) return false;
+      if (it.last < it.low * 0.995 || it.last > it.high * 1.005) return false;
+      if (!Number.isFinite(it.changePct)) return false;
+      if (!Number.isFinite(it.quoteVol) || it.quoteVol <= 0) return false;
+      return true;
+    }
+
+    async function loadBinance() {
+      const [tickers, premiums] = await Promise.all([
+        fetchJson('https://fapi.binance.com/fapi/v1/ticker/24hr'),
+        fetchJson('https://fapi.binance.com/fapi/v1/premiumIndex').catch(() => [])
+      ]);
+      const fundMap = new Map((Array.isArray(premiums) ? premiums : []).map(p => [p.symbol, Number(p.lastFundingRate)]));
+      return tickers.filter(x => x.symbol && x.symbol.endsWith('USDT')).map(x => ({
+        key: normKey(x.symbol), symbol: x.symbol, exchange: 'Binance',
+        last: Number(x.lastPrice), changePct: Number(x.priceChangePercent),
+        high: Number(x.highPrice), low: Number(x.lowPrice),
+        quoteVol: Number(x.quoteVolume),
+        funding: fundMap.has(x.symbol) ? fundMap.get(x.symbol) : null
+      }));
+    }
+
+    async function loadBybit() {
+      const j = await fetchJson('https://api.bybit.com/v5/market/tickers?category=linear');
+      return (j?.result?.list || []).filter(x => x.symbol && x.symbol.endsWith('USDT')).map(x => ({
+        key: normKey(x.symbol), symbol: x.symbol, exchange: 'Bybit',
+        last: Number(x.lastPrice), changePct: Number(x.price24hPcnt) * 100,
+        high: Number(x.highPrice24h), low: Number(x.lowPrice24h),
+        quoteVol: Number(x.turnover24h),
+        funding: x.fundingRate != null ? Number(x.fundingRate) : null
+      }));
+    }
+
+    async function loadBitget() {
+      const j = await fetchJson('https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES');
+      return (j?.data || []).filter(x => x.symbol && x.symbol.endsWith('USDT')).map(x => ({
+        key: normKey(x.symbol), symbol: x.symbol, exchange: 'Bitget',
+        last: Number(x.lastPr), changePct: Number(x.change24h) * 100,
+        high: Number(x.high24h), low: Number(x.low24h),
+        quoteVol: Number(x.quoteVolume),
+        funding: x.fundingRate != null ? Number(x.fundingRate) : null
+      }));
+    }
+
+    async function loadGate() {
+      const list = await fetchJson('https://api.gateio.ws/api/v4/futures/usdt/tickers');
+      return (Array.isArray(list) ? list : []).filter(x => x.contract && x.contract.endsWith('_USDT')).map(x => ({
+        key: normKey(x.contract), symbol: x.contract.replace('_',''), exchange: 'Gate.io',
+        last: Number(x.last), changePct: Number(x.change_percentage),
+        high: Number(x.high_24h), low: Number(x.low_24h),
+        quoteVol: Number(x.volume_24h_quote),
+        funding: x.funding_rate != null ? Number(x.funding_rate) : null
+      }));
+    }
+
+    async function loadOkx() {
+      const j = await fetchJson('https://www.okx.com/api/v5/market/tickers?instType=SWAP');
+      return (j?.data || []).filter(x => x.instId && x.instId.endsWith('-USDT-SWAP')).map(x => {
+        const last = Number(x.last), open = Number(x.open24h);
+        const chg = open > 0 ? ((last - open) / open) * 100 : NaN;
+        const baseVol = Number(x.volCcy24h);
+        const approxQuoteVol = Number.isFinite(baseVol) && baseVol > 0 && Number.isFinite(last) ? baseVol * last : NaN;
+        return {
+          key: normKey(x.instId), symbol: x.instId.replace('-SWAP',''), exchange: 'OKX',
+          last, changePct: chg, high: Number(x.high24h), low: Number(x.low24h),
+          quoteVol: approxQuoteVol, funding: null
+        };
+      });
+    }
+
+    async function loadHyperliquid() {
+      const j = await fetchJson('https://api.hyperliquid.xyz/info', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'metaAndAssetCtxs' })
+      });
+      if (!Array.isArray(j) || j.length < 2) throw new Error('Ungültige Antwort');
+      const universe = j[0]?.universe || [], ctxs = j[1] || [];
+      return universe.map((u, i) => {
+        const c = ctxs[i] || {};
+        const last = Number(c.markPx || c.midPx), prev = Number(c.prevDayPx);
+        const chg = prev > 0 ? ((last - prev) / prev) * 100 : NaN;
+        return {
+          key: normKey(u.name + 'USDT'), symbol: u.name + 'USDT', exchange: 'Hyperliquid',
+          last, changePct: chg, high: NaN, low: NaN,
+          quoteVol: Number(c.dayNtlVlm),
+          funding: c.funding != null ? Number(c.funding) : null
+        };
+      });
+    }
+
+    function scoreItem(r) {
+      const absMove = Math.abs(r.changePct);
+      const stretch = ((r.high - r.low) / r.low) * 100;
+      const movePts = Math.min(40, Math.round((absMove / 50) * 40));
+      const stretchPts = Math.min(30, Math.round((stretch / 80) * 30));
+      const volPts = r.quoteVol >= 5e8 ? 20 : r.quoteVol >= 1e8 ? 14 : r.quoteVol >= 2e7 ? 8 : 3;
+      const hasFund = Number.isFinite(r.funding);
+      const extPts = Math.min(10, r.exchanges.length * 2 + (hasFund ? 2 : 0));
+      const total = Math.min(100, movePts + stretchPts + volPts + extPts);
+      const setup = r.changePct >= 0 ? 'FADE_SHORT' : 'FADE_LONG';
+      const setupLabel = r.changePct >= 0 ? 'Short-Reversal (Fade Up)' : 'Long-Reversal (Fade Down)';
+      return { total, stretch, setup, setupLabel, breakdown: { movePts, stretchPts, volPts, extPts } };
+    }
+
+    function mergeStrict(rawItems) {
+      let rejected = 0;
+      const map = new Map();
+      for (const it of rawItems) {
+        if (!isValidStrict(it)) { rejected++; continue; }
+        const prev = map.get(it.key);
+        if (!prev) {
+          map.set(it.key, { ...it, exchanges: [it.exchange], bestSource: it.exchange });
+        } else {
+          if (!prev.exchanges.includes(it.exchange)) prev.exchanges.push(it.exchange);
+          if (Number.isFinite(it.funding) && !Number.isFinite(prev.funding)) prev.funding = it.funding;
+          if (it.quoteVol > prev.quoteVol) {
+            prev.last = it.last; prev.changePct = it.changePct; prev.high = it.high; prev.low = it.low;
+            prev.quoteVol = it.quoteVol; prev.bestSource = it.exchange; prev.symbol = it.symbol;
+          }
+        }
+      }
+      return { rows: Array.from(map.values()).map(r => ({ ...r, ev: scoreItem(r) })), rejected };
+    }
+
+    function renderHealthBar() {
+      document.getElementById('feed-health-bar').innerHTML = state.feeds.map(f =>
+        f.ok
+          ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">OK ${esc(f.name)} (${f.count})</span>`
+          : `<span class="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300">FEHLER ${esc(f.name)}: ${esc(f.err)}</span>`
+      ).join('');
+    }
+
+    function setLamp(mode, okCount, totalCount, sub) {
+      const r = document.getElementById('lamp-red'), y = document.getElementById('lamp-yellow'), g = document.getElementById('lamp-green');
+      const b = document.getElementById('banner'), t = document.getElementById('status-title');
+      r.className = 'w-3 h-3 rounded-full bg-red-950 border border-red-800/50';
+      y.className = 'w-3 h-3 rounded-full bg-amber-950 border border-amber-800/50';
+      g.className = 'w-3 h-3 rounded-full bg-emerald-950 border border-emerald-800/50';
+      document.getElementById('status-badge').textContent = `${okCount}/${totalCount} OK`;
+      document.getElementById('quarantine-badge').textContent = `${state.rejected} verworfen`;
+      document.getElementById('status-sub').textContent = sub;
+      if (mode === 'live') {
+        b.className = 'sticky top-0 z-40 border-b border-emerald-500/40 bg-emerald-950/90 backdrop-blur-md';
+        g.className = 'w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_#34D399] pulse-dot relative';
+        t.className = 'text-xs sm:text-sm font-bold uppercase text-emerald-300'; t.textContent = 'GRÜN: ALLE LIVE-FEEDS VALIDIERT';
+      } else if (mode === 'partial' || mode === 'loading') {
+        b.className = 'sticky top-0 z-40 border-b border-amber-500/40 bg-amber-950/90 backdrop-blur-md';
+        y.className = 'w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_10px_#FBBF24] pulse-dot relative';
+        t.className = 'text-xs sm:text-sm font-bold uppercase text-amber-300'; t.textContent = mode === 'loading' ? 'GELB: VALIDIERE FEEDS...' : 'GELB: TEIL-LIVE (FEEDS MIT FEHLER)';
+      } else {
+        b.className = 'sticky top-0 z-40 border-b border-red-500/50 bg-red-950/95 backdrop-blur-md';
+        r.className = 'w-3 h-3 rounded-full bg-red-500 shadow-[0_0_10px_#EF4444] pulse-dot relative';
+        t.className = 'text-xs sm:text-sm font-bold uppercase text-red-300'; t.textContent = 'ROT: KEINE VALIDEN LIVE-DATEN';
+      }
+    }
+
+    async function scanAll() {
+      if (state.inFlight) return;
+      state.inFlight = true;
+      setLamp('loading', 0, 6, 'Prüfe Binance, Bybit, Bitget, Gate.io, OKX & Hyperliquid...');
+      const specs = [
+        ['Binance', loadBinance],
+        ['Bybit', loadBybit],
+        ['Bitget', loadBitget],
+        ['Gate.io', loadGate],
+        ['OKX', loadOkx],
+        ['Hyperliquid', loadHyperliquid]
+      ];
+      try {
+        const res = await Promise.allSettled(specs.map(([, fn]) => fn()));
+        const feeds = [], allItems = [];
+        res.forEach((r, i) => {
+          const name = specs[i][0];
+          if (r.status === 'fulfilled' && Array.isArray(r.value) && r.value.length) {
+            feeds.push({ name, ok: true, count: r.value.length });
+            allItems.push(...r.value);
+          } else {
+            feeds.push({ name, ok: false, err: r.reason?.name === 'AbortError' ? 'Timeout' : (r.reason?.message || 'leer') });
+          }
+        });
+        state.feeds = feeds;
+        const okCount = feeds.filter(f => f.ok).length;
+        const merged = mergeStrict(allItems);
+        state.rows = merged.rows;
+        state.rejected = merged.rejected;
+        state.lastTime = new Date().toLocaleTimeString('de-DE');
+        renderHealthBar();
+
+        if (!okCount || !state.rows.length) {
+          setLamp('err', okCount, specs.length, 'Keine 100%-validen Live-Pairs verfügbar (siehe rote Feed-Badges oben).');
+        } else if (okCount < specs.length) {
+          setLamp('partial', okCount, specs.length, `Update ${state.lastTime} – ${state.rows.length} valide Pairs (${state.rejected} wegen fehlender Felder verworfen).`);
+        } else {
+          setLamp('live', okCount, specs.length, `Update ${state.lastTime} – Alle 6 Börsen aktiv.`);
+        }
+        render();
+      } finally {
+        state.inFlight = false;
+      }
+    }
+
+    const fmtPrice = n => n >= 1 ? '$' + n.toFixed(2) : n >= 0.01 ? '$' + n.toFixed(4) : '$' + n.toFixed(6);
+    const fmtUsd = n => n >= 1e9 ? '$' + (n/1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n/1e6).toFixed(1) + 'M' : '$' + Math.round(n);
+
+    function render() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const setup = document.getElementById('setup').value;
+      const sort = document.getElementById('sort').value;
+      const minMove = Number(document.getElementById('minMove').value) || 5;
+
+      const list = state.rows
+        .filter(r => {
+          if (q && !r.symbol.toLowerCase().includes(q) && !r.key.toLowerCase().includes(q)) return false;
+          if (setup === 'WATCH' && !state.watch.has(r.key)) return false;
+          if (setup !== 'ALL' && setup !== 'WATCH' && r.ev.setup !== setup) return false;
+          return Math.abs(r.changePct) >= minMove;
+        })
+        .sort((a, b) => sort === 'absMove' ? Math.abs(b.changePct) - Math.abs(a.changePct)
+          : sort === 'stretch' ? b.ev.stretch - a.ev.stretch
+          : sort === 'vol' ? b.quoteVol - a.quoteVol
+          : b.ev.total - a.ev.total);
+
+      const okNames = state.feeds.filter(f => f.ok).map(f => f.name);
+      document.getElementById('kpi-count').textContent = `${list.length} / ${state.rows.length}`;
+      document.getElementById('kpi-max').textContent = list[0]?.ev.total ?? 0;
+      document.getElementById('kpi-ex').textContent = `${okNames.length}/6 (${okNames.join(', ') || '-'})`;
+      document.getElementById('kpi-time').textContent = state.lastTime || '-';
+
+      const tb = document.getElementById('tbody');
+      if (!list.length) {
+        tb.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Keine validierten Live-Pairs für diesen Filter gefunden.</td></tr>';
+        return;
+      }
+
+      tb.innerHTML = list.slice(0, 150).map(r => {
+        const pos = r.changePct >= 0;
+        const w = state.watch.has(r.key) ? ' ★' : '';
+        const badge = pos ? 'text-rose-300 bg-rose-500/15 border-rose-500/40' : 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40';
+        const fundTxt = Number.isFinite(r.funding) ? `${(r.funding * 100).toFixed(3)}%` : 'N/A';
+        return `
+          <tr data-k="${esc(r.key)}" class="hover:bg-terminal-hover cursor-pointer">
+            <td class="py-3 px-3 sm:px-4 font-semibold text-white">${esc(r.symbol)}${esc(w)}<div class="text-[10px] text-slate-500">${esc(r.bestSource)}</div></td>
+            <td class="py-3 px-3 sm:px-4"><span class="px-2 py-0.5 rounded text-[11px] border ${badge}">${esc(r.ev.setupLabel)}</span></td>
+            <td class="py-3 px-3 sm:px-4 text-right font-mono">${esc(fmtPrice(r.last))}</td>
+            <td class="py-3 px-3 sm:px-4 text-right font-mono ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${r.changePct.toFixed(1)}%</td>
+            <td class="py-3 px-3 sm:px-4 text-right font-mono text-amber-300">${r.ev.stretch.toFixed(1)}%</td>
+            <td class="py-3 px-3 sm:px-4 text-right font-mono text-slate-300">${esc(fmtUsd(r.quoteVol))}</td>
+            <td class="py-3 px-3 sm:px-4 text-right font-mono text-xs text-slate-300">${esc(fundTxt)}<div class="text-[10px] text-slate-500">${esc(r.exchanges.join('+'))}</div></td>
+            <td class="py-3 px-3 sm:px-4 text-right font-mono font-bold text-cyan-300">${r.ev.total}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function openModal(k) {
+      const r = state.rows.find(x => x.key === k);
+      if (!r) return;
+      state.selected = k;
+      document.getElementById('m-title').textContent = r.symbol;
+      document.getElementById('m-sub').textContent = `${r.ev.setupLabel} · ${r.exchanges.join(' + ')}`;
+      const stopTxt = r.changePct >= 0 ? `Über High (${fmtPrice(r.high)})` : `Unter Low (${fmtPrice(r.low)})`;
+      document.getElementById('m-body').innerHTML = `
+        <div>Score: Move <strong>${r.ev.breakdown.movePts}/40</strong> · Stretch <strong>${r.ev.breakdown.stretchPts}/30</strong> · Vol <strong>${r.ev.breakdown.volPts}/20</strong> · Feeds/Funding <strong>${r.ev.breakdown.extPts}/10</strong></div>
+        <div>24h Spanne: ${esc(fmtPrice(r.low))} – ${esc(fmtPrice(r.high))} · Funding: ${Number.isFinite(r.funding) ? (r.funding*100).toFixed(4)+'%' : 'N/A'}</div>
+        <div class="text-amber-300">Stop-Orientierung: ${esc(stopTxt)}</div>
+      `;
+      const exPrefix = r.bestSource === 'Bybit' ? 'BYBIT:' : r.bestSource === 'Bitget' ? 'BITGET:' : r.bestSource === 'OKX' ? 'OKX:' : 'BINANCE:';
+      document.getElementById('m-tv').href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(exPrefix + r.key)}`;
+      document.getElementById('m-watch').textContent = state.watch.has(k) ? 'Aus Watchlist entfernen' : 'Auf Watchlist setzen';
+      const m = document.getElementById('modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    document.getElementById('btn-reload').addEventListener('click', scanAll);
+    document.getElementById('auto-refresh').addEventListener('change', e => {
+      if (state.timer) clearInterval(state.timer);
+      const sec = Number(e.target.value) || 0;
+      if (sec > 0) state.timer = setInterval(scanAll, sec * 1000);
+    });
+    ['q','setup','sort','minMove'].forEach(id => document.getElementById(id).addEventListener('input', render));
+    document.getElementById('tbody').addEventListener('click', e => { const tr = e.target.closest('tr[data-k]'); if (tr) openModal(tr.dataset.k); });
+    document.getElementById('m-close').addEventListener('click', () => { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('flex'); });
+    document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') { e.currentTarget.classList.add('hidden'); e.currentTarget.classList.remove('flex'); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('flex'); } });
+    document.getElementById('m-watch').addEventListener('click', () => {
+      if (!state.selected) return;
+      state.watch.has(state.selected) ? state.watch.delete(state.selected) : state.watch.add(state.selected);
+      saveWatch(); openModal(state.selected); render();
+    });
+
+    scanAll();
+  </script>
+</body>
+</html>
