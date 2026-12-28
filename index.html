@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://fapi.binance.com https://api.bybit.com https://api.bitget.com https://api.gateio.ws https://www.okx.com https://api.hyperliquid.xyz;" />
-  <title>Strict Multi-Exchange Reversal Scanner v12</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https://fapi.binance.com https://api.bybit.com https://api.bitget.com https://api.gateio.ws https://www.okx.com https://api.hyperliquid.xyz https://ntfy.sh;" />
+  <title>Strict Multi-Exchange Reversal Scanner v17</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.googleapis">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
@@ -50,10 +50,17 @@
             <span id="status-badge" class="px-2 py-0.5 rounded font-mono text-[11px] bg-black/40 border border-white/15 tabular-nums">0/4 Strict</span>
             <span id="quarantine-badge" class="px-2 py-0.5 rounded font-mono text-[11px] bg-rose-950/60 border border-rose-500/40 text-rose-200 tabular-nums">0 verworfen</span>
           </div>
-          <p id="status-sub" class="text-[11px] sm:text-xs text-slate-200/90 truncate">Kein Einstiegs-Automatik-Signal. Reversal-Vorfilter mit Extrem-Nähe &amp; Gegen-Funding.</p>
+          <p id="status-sub" class="text-[11px] sm:text-xs text-slate-200/90 truncate">Alarm-Coins oben nach |24h %| + grobe Rücklauf-Spanne (keine Garantie).</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="btn-alarm" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15">Alarm: Aus</button>
+        <button id="btn-alarm-test" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40">Test</button>
+        <button id="btn-clear-alarms" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15">Alarm-Liste leeren</button>
+        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-black/40 border border-white/15 text-slate-200 cursor-pointer">
+          <input id="alarm-watch-only" type="checkbox" class="accent-emerald-400" />
+          <span>Nur Watch</span>
+        </label>
         <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-black/40 border border-white/15 text-slate-200 cursor-pointer">
           <input id="use-proxy" type="checkbox" class="accent-cyan-400" />
           <span>Proxy /api</span>
@@ -61,6 +68,7 @@
         <button id="btn-reload" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 disabled:opacity-50">Live neu laden</button>
         <select id="auto-refresh" class="px-2.5 py-1.5 rounded-lg text-xs bg-black/40 border border-white/15 text-slate-200">
           <option value="0">Auto: Aus</option>
+          <option value="15">Auto: 15s</option>
           <option value="30">Auto: 30s</option>
           <option value="60">Auto: 60s</option>
         </select>
@@ -72,13 +80,14 @@
   <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
     <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-terminal-border pb-4">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Strict Multi-Exchange Reversal Scanner v12</h1>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Strict Multi-Exchange Reversal Scanner v17</h1>
         <p class="text-xs sm:text-sm text-slate-400 mt-1">
-          Sucht Extrem-Moves nahe 24h-High/Low mit Gegen-Funding &amp; OI-Delta. Kein Ersatz für Chart-Rejection im 15m/1h.
+          Alarmierte Coins oben nach |24h %| + ca. Rücklauf aus 24h-Spanne (Rechenhilfe, keine Kursgarantie).
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <input id="q" type="text" placeholder="Symbol (z. B. BTC, MAGMA)..." class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-white w-full sm:w-44" />
+        <input id="ntfy-topic" type="text" placeholder="Optionales ntfy-Topic..." class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-white w-full sm:w-44" />
         <select id="setup" class="px-3 py-2 rounded-lg bg-terminal-card border border-terminal-border text-xs sm:text-sm text-slate-200">
           <option value="ALL">Alle Kandidaten</option>
           <option value="FADE_SHORT">Extrem-Move Up (Fade)</option>
@@ -111,8 +120,8 @@
         <div id="kpi-count" class="text-xl font-bold font-mono text-white mt-1 tabular-nums">0 / 0</div>
       </div>
       <div class="p-3.5 rounded-xl bg-terminal-card border border-terminal-border">
-        <div class="text-[11px] uppercase text-slate-400">Max. Score</div>
-        <div id="kpi-max" class="text-xl font-bold font-mono text-emerald-400 mt-1 tabular-nums">0</div>
+        <div class="text-[11px] uppercase text-slate-400">Alarm-Coins oben</div>
+        <div id="kpi-alarms" class="text-xl font-bold font-mono text-amber-300 mt-1 tabular-nums">0</div>
       </div>
       <div class="p-3.5 rounded-xl bg-terminal-card border border-terminal-border">
         <div class="text-[11px] uppercase text-slate-400">Strict-Börsen</div>
@@ -130,7 +139,7 @@
           <thead>
             <tr class="border-b border-terminal-border bg-black/30 text-[11px] uppercase text-slate-400">
               <th class="py-3 px-3 sm:px-4">Pair (Quelle)</th>
-              <th class="py-3 px-3 sm:px-4">Kandidat &amp; Vorprüfung</th>
+              <th class="py-3 px-3 sm:px-4">Kandidat, Vorprüfung &amp; Rücklauf</th>
               <th class="py-3 px-3 sm:px-4 text-right">Preis</th>
               <th class="py-3 px-3 sm:px-4 text-right">24h %</th>
               <th class="py-3 px-3 sm:px-4 text-right">Stretch</th>
@@ -181,30 +190,37 @@
   </div>
 
   <script>
-    const KEY = 'strict_liq_multi_v12';
+    const KEY = 'strict_liq_multi_v17';
     const OI_KEY = 'strict_liq_oi_snap_v3';
-    const MIN_MANUAL_GAP_MS = 5000;
+    const MIN_MANUAL_GAP_MS = 3000;
     const FEED_COOLDOWN_MS = 45000;
     const RATE_WINDOW_MS = 60000;
-    const MAX_FEED_CALLS_PER_MIN = 6;
+    const MAX_FEED_CALLS_PER_MIN = 8;
     const OI_MIN_BASELINE_MS = 60000;
     const MAX_EXTREME_DIST_PCT = 4.0;
+    const ALARM_COOLDOWN_MS = 5 * 60 * 1000;
 
     const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    const cleanTopic = s => String(s || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
 
     const state = {
       rows: [], feeds: [], rejected: 0, lastTime: null, lastScanStart: 0, inFlight: false,
       selected: null, oiSeq: 0, oiSession: new Map(), feedCooldowns: new Map(), feedCalls: new Map(),
-      watch: new Set(), notes: {}, autoSec: 0, useProxy: false, timer: null
+      watch: new Set(), notes: {}, autoSec: 0, useProxy: false, alarmEnabled: false, alarmWatchOnly: false, ntfyTopic: '', timer: null
     };
+
+    const alarmState = { lastAlert: new Map(), triggered: new Map(), audioCtx: null };
 
     let oiHistory = {};
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || '{}');
       if (Array.isArray(s.watch)) state.watch = new Set(s.watch.filter(x => typeof x === 'string'));
       if (s.notes && typeof s.notes === 'object') state.notes = s.notes;
-      if ([0, 30, 60].includes(Number(s.autoSec))) state.autoSec = Number(s.autoSec);
+      if ([0, 15, 30, 60].includes(Number(s.autoSec))) state.autoSec = Number(s.autoSec);
       if (typeof s.useProxy === 'boolean') state.useProxy = s.useProxy;
+      if (typeof s.alarmEnabled === 'boolean') state.alarmEnabled = s.alarmEnabled;
+      if (typeof s.alarmWatchOnly === 'boolean') state.alarmWatchOnly = s.alarmWatchOnly;
+      if (typeof s.ntfyTopic === 'string') state.ntfyTopic = cleanTopic(s.ntfyTopic);
     } catch {}
     try {
       const rawOi = JSON.parse(localStorage.getItem(OI_KEY) || '{}');
@@ -217,9 +233,121 @@
           watch: Array.from(state.watch),
           notes: state.notes,
           autoSec: state.autoSec,
-          useProxy: state.useProxy
+          useProxy: state.useProxy,
+          alarmEnabled: state.alarmEnabled,
+          alarmWatchOnly: state.alarmWatchOnly,
+          ntfyTopic: state.ntfyTopic
         }));
       } catch {}
+    }
+
+    function calcPullbackTargets(r) {
+      const span = Math.max(0, r.high - r.low);
+      if (!Number.isFinite(span) || span <= 0) return null;
+      const isShortFade = r.changePct >= 0;
+      const f382 = isShortFade ? r.high - span * 0.382 : r.low + span * 0.382;
+      const f500 = isShortFade ? r.high - span * 0.500 : r.low + span * 0.500;
+      const f618 = isShortFade ? r.high - span * 0.618 : r.low + span * 0.618;
+      return { f382, f500, f618, mid: f500 };
+    }
+
+    function updateAlarmButton() {
+      const btn = document.getElementById('btn-alarm');
+      if (!btn) return;
+      btn.textContent = state.alarmEnabled ? 'Alarm: An' : 'Alarm: Aus';
+      btn.className = state.alarmEnabled
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-500/50'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15';
+    }
+
+    async function ensureAudioAndNotify() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission().catch(() => {});
+      }
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) {
+        alarmState.audioCtx = alarmState.audioCtx || new Ctx();
+        if (alarmState.audioCtx.state === 'suspended') {
+          await alarmState.audioCtx.resume().catch(() => {});
+        }
+      }
+    }
+
+    async function toggleAlarm() {
+      state.alarmEnabled = !state.alarmEnabled;
+      if (state.alarmEnabled) await ensureAudioAndNotify();
+      saveState();
+      updateAlarmButton();
+    }
+
+    function playAlertTone() {
+      const ctx = alarmState.audioCtx;
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      [880, 1318.5, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.35);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.38);
+      });
+    }
+
+    async function sendNtfyIfConfigured(title, body) {
+      const topic = cleanTopic(state.ntfyTopic);
+      if (!topic) return;
+      await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+        method: 'POST',
+        headers: { Title: title, Priority: 'high', Tags: 'rotating_light' },
+        body
+      }).catch(() => {});
+    }
+
+    const fmtPrice = n => n >= 1 ? '$' + n.toFixed(2) : n >= 0.01 ? '$' + n.toFixed(4) : '$' + n.toFixed(6);
+    const fmtUsd = n => n >= 1e9 ? '$' + (n/1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n/1e6).toFixed(1) + 'M' : '$' + Math.round(n);
+
+    function triggerCoinAlarm(r, force = false) {
+      if (!force && !state.alarmEnabled) return;
+      const now = Date.now();
+      const prev = alarmState.lastAlert.get(r.key) || 0;
+      if (!force && now - prev < ALARM_COOLDOWN_MS) return;
+      alarmState.lastAlert.set(r.key, now);
+      alarmState.triggered.set(r.key, { ts: now, pct: Math.abs(r.changePct) });
+      playAlertTone();
+      if (navigator.vibrate) {
+        try { navigator.vibrate([250, 100, 250, 100, 350]); } catch {}
+      }
+      const pb = calcPullbackTargets(r);
+      const pbTxt = pb ? ` · Rücklauf ~${fmtPrice(pb.mid)}` : '';
+      const title = `Reversal-Check: ${r.symbol}`;
+      const body = `${r.ev.setupLabel} · ${r.changePct >= 0 ? '+' : ''}${r.changePct.toFixed(1)}%${pbTxt}`;
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification(title, { body, tag: r.key, renotify: true }); } catch {}
+      }
+      sendNtfyIfConfigured(title, body);
+    }
+
+    async function testAlarm() {
+      await ensureAudioAndNotify();
+      const sample = state.rows.find(r => r.verdict?.code === 'CHECK') || state.rows[0] || {
+        key: 'TESTUSDT', symbol: 'TESTUSDT', changePct: 42.5, last: 1.25, high: 1.40, low: 0.80,
+        ev: { setupLabel: 'Test-Alarm', total: 88 }
+      };
+      triggerCoinAlarm(sample, true);
+      render();
+    }
+
+    function checkAlarmsAfterScan() {
+      if (!state.alarmEnabled) return;
+      const hits = state.rows
+        .filter(r => r.verdict?.code === 'CHECK' && (!state.alarmWatchOnly || state.watch.has(r.key)))
+        .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct));
+      hits.slice(0, 3).forEach(r => triggerCoinAlarm(r, false));
     }
 
     function saveOiHistory() {
@@ -405,16 +533,11 @@
 
     function reversalVerdict(r) {
       const fundPct = Number.isFinite(r.funding) ? r.funding * 100 : null;
-      if (fundPct == null) {
-        return { code: 'NA', tag: 'WARTEN / KEIN TRIGGER', cls: 'text-slate-300 bg-white/5 border-white/15' };
-      }
+      if (fundPct == null) return { code: 'NA', tag: 'WARTEN / KEIN TRIGGER', cls: 'text-slate-300 bg-white/5 border-white/15' };
       const isShortFade = r.changePct > 0;
       const oppositeFunding = isShortFade ? fundPct <= -0.02 : fundPct >= 0.02;
       const sameSideExtreme = isShortFade ? fundPct >= 0.10 : fundPct <= -0.10;
-      const nearExtreme = isShortFade
-        ? r.ev.distToHighPct <= MAX_EXTREME_DIST_PCT
-        : r.ev.distToLowPct <= MAX_EXTREME_DIST_PCT;
-
+      const nearExtreme = isShortFade ? r.ev.distToHighPct <= MAX_EXTREME_DIST_PCT : r.ev.distToLowPct <= MAX_EXTREME_DIST_PCT;
       if (r.exchanges.length >= 2 && r.quoteVol >= 5e8 && sameSideExtreme) {
         return { code: 'TREND', tag: 'VORSICHT: TREND', cls: 'text-amber-300 bg-amber-500/15 border-amber-500/40' };
       }
@@ -439,9 +562,7 @@
             prev.last = it.last; prev.changePct = it.changePct; prev.high = it.high; prev.low = it.low;
             prev.quoteVol = it.quoteVol; prev.bestSource = it.exchange; prev.symbol = it.symbol;
             prev.funding = nextFunding;
-          } else if (!Number.isFinite(prev.funding) && Number.isFinite(it.funding)) {
-            prev.funding = it.funding;
-          }
+          } else if (!Number.isFinite(prev.funding) && Number.isFinite(it.funding)) prev.funding = it.funding;
         }
       }
       return {
@@ -531,6 +652,7 @@
         if (!okCount || !state.rows.length) setLamp('err', okCount, strictSpecs.length, skipCount, 'Keine Strict-Live-Daten (CORS/Geo-Block? Proxy /api testen).');
         else if (okCount < strictSpecs.length) setLamp('partial', okCount, strictSpecs.length, skipCount, `Update ${state.lastTime} – ${state.rows.length} valide Pairs (${state.rejected} verworfen).`);
         else setLamp('live', okCount, strictSpecs.length, skipCount, `Update ${state.lastTime} – Alle 4 Strict-Börsen aktiv.`);
+        checkAlarmsAfterScan();
         render();
         if (state.selected && document.getElementById('modal').classList.contains('flex')) openModal(state.selected, true, true);
       } finally {
@@ -538,9 +660,6 @@
         reloadBtn.disabled = false;
       }
     }
-
-    const fmtPrice = n => n >= 1 ? '$' + n.toFixed(2) : n >= 0.01 ? '$' + n.toFixed(4) : '$' + n.toFixed(6);
-    const fmtUsd = n => n >= 1e9 ? '$' + (n/1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n/1e6).toFixed(1) + 'M' : '$' + Math.round(n);
 
     function render() {
       const q = document.getElementById('q').value.trim().toLowerCase();
@@ -556,28 +675,51 @@
           if (verdictFilter !== 'ALL' && r.verdict.code !== verdictFilter) return false;
           return Math.abs(r.changePct) >= minMove;
         })
-        .sort((a, b) => sort === 'absMove' ? Math.abs(b.changePct) - Math.abs(a.changePct)
-          : sort === 'stretch' ? b.ev.stretch - a.ev.stretch
-          : sort === 'vol' ? b.quoteVol - a.quoteVol : b.ev.total - a.ev.total);
+        .sort((a, b) => {
+          const aAlarm = alarmState.triggered.has(a.key);
+          const bAlarm = alarmState.triggered.has(b.key);
+          if (aAlarm !== bAlarm) return aAlarm ? -1 : 1;
+          if (aAlarm && bAlarm) {
+            const pctDiff = Math.abs(b.changePct) - Math.abs(a.changePct);
+            if (pctDiff !== 0) return pctDiff;
+          }
+          return sort === 'absMove' ? Math.abs(b.changePct) - Math.abs(a.changePct)
+            : sort === 'stretch' ? b.ev.stretch - a.ev.stretch
+            : sort === 'vol' ? b.quoteVol - a.quoteVol : b.ev.total - a.ev.total;
+        });
+
+      const alarmCount = list.filter(r => alarmState.triggered.has(r.key)).length;
       const okNames = state.feeds.filter(f => f.ok).map(f => f.name);
       document.getElementById('kpi-count').textContent = `${list.length} / ${state.rows.length}`;
-      document.getElementById('kpi-max').textContent = list[0]?.ev.total ?? 0;
+      document.getElementById('kpi-alarms').textContent = String(alarmCount);
       document.getElementById('kpi-ex').textContent = `${okNames.length}/4 (${okNames.join(', ') || '-'})`;
       document.getElementById('kpi-time').textContent = state.lastTime || '-';
+
       const tb = document.getElementById('tbody');
       if (!list.length) {
         tb.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">Keine validierten Live-Pairs für diesen Filter.</td></tr>';
         return;
       }
+
+      let alarmRank = 0;
       tb.innerHTML = list.slice(0, 150).map(r => {
         const pos = r.changePct >= 0;
         const w = state.watch.has(r.key) ? ' ★' : '';
+        const isAlarm = alarmState.triggered.has(r.key);
+        const pb = calcPullbackTargets(r);
+        const pbBadge = isAlarm && pb
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-200 border border-cyan-500/40">~${esc(fmtPrice(pb.mid))} (50%)</span>`
+          : '';
+        const alarmBadge = isAlarm
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-400/20 text-amber-200 border border-amber-400/50">ALARM #${++alarmRank}</span>`
+          : '';
         const badge = pos ? 'text-rose-300 bg-rose-500/15 border-rose-500/40' : 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40';
         const fundTxt = Number.isFinite(r.funding) ? `${(r.funding * 100).toFixed(3)}%` : 'N/A';
+        const rowCls = isAlarm ? 'bg-amber-500/10 hover:bg-amber-500/15 cursor-pointer' : 'hover:bg-terminal-hover cursor-pointer';
         return `
-          <tr data-k="${esc(r.key)}" class="hover:bg-terminal-hover cursor-pointer">
+          <tr data-k="${esc(r.key)}" class="${rowCls}">
             <td class="py-3 px-3 sm:px-4 font-semibold text-white">${esc(r.symbol)}${esc(w)}<div class="text-[10px] text-slate-500">${esc(r.bestSource)}</div></td>
-            <td class="py-3 px-3 sm:px-4"><div class="flex flex-wrap items-center gap-1"><span class="px-2 py-0.5 rounded text-[11px] border ${badge}">${esc(r.ev.setupLabel)}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-mono border ${r.verdict.cls}">${esc(r.verdict.tag)}</span></div></td>
+            <td class="py-3 px-3 sm:px-4"><div class="flex flex-wrap items-center gap-1">${alarmBadge}${pbBadge}<span class="px-2 py-0.5 rounded text-[11px] border ${badge}">${esc(r.ev.setupLabel)}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-mono border ${r.verdict.cls}">${esc(r.verdict.tag)}</span></div></td>
             <td class="py-3 px-3 sm:px-4 text-right font-mono">${esc(fmtPrice(r.last))}</td>
             <td class="py-3 px-3 sm:px-4 text-right font-mono ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${r.changePct.toFixed(1)}%</td>
             <td class="py-3 px-3 sm:px-4 text-right font-mono text-amber-300">${r.ev.stretch.toFixed(1)}%</td>
@@ -613,10 +755,15 @@
       document.getElementById('m-sub').textContent = `${r.ev.setupLabel} · ${r.exchanges.join(' + ')}`;
       const stopInfo = buildStopInfo(r);
       const distTxt = r.changePct >= 0 ? `Abstand High: ${r.ev.distToHighPct.toFixed(2)}%` : `Abstand Low: ${r.ev.distToLowPct.toFixed(2)}%`;
+      const pb = calcPullbackTargets(r);
+      const pbLine = pb
+        ? `<div>Ca. Rücklauf-Marken (Rechenhilfe): 38,2% <strong>${esc(fmtPrice(pb.f382))}</strong> · 50% <strong>${esc(fmtPrice(pb.f500))}</strong> · 61,8% <strong>${esc(fmtPrice(pb.f618))}</strong></div>`
+        : '';
       document.getElementById('m-body').innerHTML = `
         <div class="p-2 rounded border ${r.verdict.cls} font-mono text-[11px]">Vorprüfung (kein Einstiegssignal): <strong>${esc(r.verdict.tag)}</strong></div>
         <div>Score: Move <strong>${r.ev.breakdown.movePts}/40</strong> · Stretch <strong>${r.ev.breakdown.stretchPts}/30</strong> · Vol <strong>${r.ev.breakdown.volPts}/20</strong> · Feeds/Funding <strong>${r.ev.breakdown.extPts}/10</strong></div>
         <div>Preis: ${esc(fmtPrice(r.last))} · 24h Spanne: ${esc(fmtPrice(r.low))} – ${esc(fmtPrice(r.high))} · ${esc(distTxt)}</div>
+        ${pbLine}
         <div>Funding: ${Number.isFinite(r.funding) ? (r.funding*100).toFixed(4)+'%' : 'N/A'}</div>
         <div class="${stopInfo.warn ? 'text-rose-300 font-semibold' : 'text-amber-300'}">${esc(stopInfo.text)}</div>
       `;
@@ -661,7 +808,7 @@
 
     function applyAutoTimer(sec) {
       if (state.timer) { clearInterval(state.timer); state.timer = null; }
-      state.autoSec = [0, 30, 60].includes(Number(sec)) ? Number(sec) : 0;
+      state.autoSec = [0, 15, 30, 60].includes(Number(sec)) ? Number(sec) : 0;
       document.getElementById('auto-refresh').value = String(state.autoSec);
       saveState();
       if (state.autoSec > 0) state.timer = setInterval(() => { if (!document.hidden && !state.inFlight) scanAll(false); }, state.autoSec * 1000);
@@ -675,6 +822,24 @@
       saveState(); scanAll(false);
     });
 
+    const watchOnlyBox = document.getElementById('alarm-watch-only');
+    watchOnlyBox.checked = state.alarmWatchOnly;
+    watchOnlyBox.addEventListener('change', () => { state.alarmWatchOnly = watchOnlyBox.checked; saveState(); });
+
+    const ntfyInput = document.getElementById('ntfy-topic');
+    ntfyInput.value = state.ntfyTopic;
+    ntfyInput.addEventListener('change', () => {
+      state.ntfyTopic = cleanTopic(ntfyInput.value);
+      ntfyInput.value = state.ntfyTopic;
+      saveState();
+    });
+
+    document.getElementById('btn-alarm').addEventListener('click', toggleAlarm);
+    document.getElementById('btn-alarm-test').addEventListener('click', testAlarm);
+    document.getElementById('btn-clear-alarms').addEventListener('click', () => {
+      alarmState.triggered.clear();
+      render();
+    });
     document.getElementById('btn-reload').addEventListener('click', () => scanAll(true));
     document.getElementById('auto-refresh').addEventListener('change', e => applyAutoTimer(e.target.value));
     document.getElementById('q').addEventListener('input', render);
@@ -689,6 +854,7 @@
       saveState(); openModal(state.selected, true, false); render();
     });
 
+    updateAlarmButton();
     applyAutoTimer(state.autoSec);
     scanAll(false);
   </script>
